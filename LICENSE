@@ -1,0 +1,90 @@
+CorrelateOps Community License 1.0
+
+Copyright (c) 2026 CorrelateOps
+
+1. Scope
+
+"Software" means the CorrelateOps for Laravel package and accompanying
+documentation supplied under this license, including changes to those
+materials. "Licensor" means the copyright holder or holders offering the
+Software on these terms. "You" means the person or organization exercising
+these rights. By exercising the permissions below, you agree to these terms.
+
+2. Free use in applications
+
+Subject to these terms, the Licensor grants you a worldwide, nonexclusive,
+royalty-free license for the duration of copyright to use, run, study,
+copy and modify the Software. You may do so for personal, educational,
+nonprofit or commercial purposes, in development and production.
+
+You may monitor your own applications and applications you build, host or
+support for clients. You may charge for those applications, including
+subscriptions to hosted applications, and for your development, installation,
+hosting, integration, training, maintenance and support services.
+
+You may keep private backups, repositories, package caches and deployment
+copies. You may share copies with employees and contractors who need them
+for your permitted work and who must follow these terms. You remain
+responsible for their use on your behalf.
+
+3. Application delivery
+
+You may deliver the Software, including source code and modifications, to
+customers as an integrated part of an application with a substantial purpose
+other than providing the Software's monitoring or incident management
+functions. You may include the files and updates necessary to operate,
+maintain and deploy that application. Customers may engage their own
+maintainers on the same terms.
+
+Keep this license and the copyright and attribution notices with every
+copy. Identify material changes you make in the copies you deliver.
+Recipients receive the Licensor's rights in the Software directly under this
+license. You must make your included changes to the Software available to
+those recipients on the same terms. You may choose your own terms for
+your application code and keep it private.
+
+4. Restrictions
+
+Except as permitted above or by separate written permission from the
+Licensor, you may not
+
+- sell, rent, sublicense or charge for the Software itself or for access
+  to its source code or downloads
+- distribute or republish the Software as a standalone package, product,
+  template, mirror or package registry entry, whether paid or free
+- provide a hosted or managed service whose primary offering is access to
+  the Software or its monitoring or incident management functionality
+- rebrand the Software for redistribution, present it as your own product,
+  or remove or obscure its copyright, license or attribution notices.
+
+These restrictions apply equally to modified versions and bundles whose
+primary purpose is to supply the Software. They do not prevent the paid
+application work and services allowed in sections 2 and 3.
+
+5. Other rights
+
+The Licensor retains all rights not expressly granted. This license grants
+no right to use CorrelateOps branding to imply endorsement. Third-party
+components remain subject to their own licenses. Nothing here restricts
+rights granted independently under applicable law or by the Licensor under
+the terms of a hosting platform, including permitted forks on that platform.
+
+6. Versions and termination
+
+New releases may have different terms. A later license change does not
+change these terms for a copy already received under this license. If you
+breach these terms, your rights under this license end automatically. Stop
+using and distributing the Software and delete your copies, except as
+required by law. Termination does not end the rights of recipients who
+comply with their own licenses.
+
+7. Warranty and liability
+
+To the extent permitted by applicable law, the Software is supplied "as is"
+without express or implied warranties, including warranties of
+merchantability, fitness for a particular purpose and noninfringement.
+To the extent permitted by applicable law, the Licensor and contributors
+are not liable for claims or damages arising from the Software or its use,
+including lost data, lost profits and interruption of service. Nothing in
+this license excludes liability that applicable law does not allow to be
+excluded.

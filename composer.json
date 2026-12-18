@@ -1,0 +1,23 @@
+{
+    "name": "correlateops/laravel-php",
+    "description": "Self-hosted monitoring, alerts and incident management for Laravel.",
+    "type": "library",
+    "license": "proprietary",
+    "require": {
+        "php": "^8.2",
+        "laravel/framework": "^12.0 || ^13.0",
+        "guzzlehttp/guzzle": "^7.8.2 || ^8.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "CorrelateOps\\LaravelPhp\\": "src/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "CorrelateOps\\LaravelPhp\\CorrelateOpsServiceProvider"
+            ]
+        }
+    }
+}
