@@ -12,6 +12,7 @@ use CorrelateOps\LaravelPhp\MonitoringSettings;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
+use Throwable;
 
 /** @internal */
 final readonly class MonitorHealth
@@ -33,8 +34,18 @@ final readonly class MonitorHealth
         private EventDelivery $delivery,
     ) {}
 
+    /** Read once per pass before the evaluator opens any rule transaction. */
+    public function policy(): ?array
+    {
+        try {
+            return $this->settings->read()['values'];
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
     /** A null observation means healthy. False means the check is inconclusive. */
-    public function observe(Builder $events, MonitorRule $definition, object $state, int $now, array &$updates, Collection $batch, bool $more, ?bool $hasActive = null, ?array &$retention = null): string|false|null
+    public function observe(Builder $events, MonitorRule $definition, object $state, int $now, array &$updates, Collection $batch, bool $more, ?array $policy, ?bool $hasActive = null, ?array &$retention = null): string|false|null
     {
         $position = $retention;
         $retention = null;
@@ -66,11 +77,11 @@ final readonly class MonitorHealth
             if ($this->config->get('correlateops.enabled') !== true) {
                 return 'disabled';
             }
-            if ($this->delivery->capturePaused() || $this->settings->effective()->get('correlateops.enabled') !== true) {
+            if ($this->delivery->capturePaused() || $policy === null) {
                 return 'settings';
             }
         } elseif (! $loss) {
-            $days = $this->settings->retentionPolicy()['days'] ?? null;
+            $days = $policy['retention_days'] ?? null;
             if (! $days) {
                 return 'invalid';
             }

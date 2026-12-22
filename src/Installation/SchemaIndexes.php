@@ -27,6 +27,7 @@ final readonly class SchemaIndexes
         'detection_failures' => [['event_id']],
         'detection_scopes' => [['scope_key']],
         'retention_scans' => [['scope_key']],
+        'settings' => [['scope_key']],
     ];
 
     private const LOOKUPS = [

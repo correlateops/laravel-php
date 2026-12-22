@@ -28,7 +28,7 @@
                     <a href="{{ $link('health') }}">Capture health →</a>
                 @endisset
             </div>
-            <p>Changes apply to <strong>{{ $service }}</strong> in <strong>{{ $environment }}</strong> on the next application boot.
+            <p>Changes are saved in the monitoring database and apply to <strong>{{ $service }}</strong> in <strong>{{ $environment }}</strong> on the next application boot.
                 @isset($sections['health'])
                     Compare revision <code translate="no">{{ $preferences['revision'] }}</code> in Capture health after restarting long-running processes.
                 @else

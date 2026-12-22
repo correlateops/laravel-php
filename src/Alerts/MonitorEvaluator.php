@@ -47,8 +47,9 @@ final readonly class MonitorEvaluator
         }
         $highWater = (int) $db->table('correlateops_events')->useWritePdo()->max('id');
         $windows = $db->getSchemaBuilder()->hasTable('correlateops_evidence_windows');
+        $policy = $this->health->policy();
         foreach ($ids->take(20) as $id) {
-            $counts = $db->transaction(function () use ($db, $scope, $id, $highWater, $windows): array {
+            $counts = $db->transaction(function () use ($db, $scope, $id, $highWater, $windows, $policy): array {
                 $rule = $db->table('correlateops_alert_rules')->where($scope)->where('enabled', true)
                     ->where('minimum', 'event')->where('id', $id)->lockForUpdate()->first();
                 if (! $rule) {
@@ -70,7 +71,7 @@ final readonly class MonitorEvaluator
                 }
                 $rule->channels = $definition->channels;
                 $now = now('UTC')->getTimestamp();
-                [$updates, $counts] = $this->check($events, $rule, $stored, $state, $now, $highWater, $windows);
+                [$updates, $counts] = $this->check($events, $rule, $stored, $state, $now, $highWater, $windows, $policy);
                 $settings->update($updates + ['checked_at' => (int) (microtime(true) * 1000000)]);
 
                 return ['checked' => 1] + $counts;
@@ -83,7 +84,7 @@ final readonly class MonitorEvaluator
         return $report;
     }
 
-    private function check(Builder $events, object $rule, StoredMonitor $stored, object $state, int $now, int $highWater, bool $windows): array
+    private function check(Builder $events, object $rule, StoredMonitor $stored, object $state, int $now, int $highWater, bool $windows, ?array $policy): array
     {
         $db = $events->getConnection();
         $definition = $stored->rule;
@@ -113,7 +114,7 @@ final readonly class MonitorEvaluator
             // Only a prior loss needs the alert state before observing the counter.
             $hasActive = $kind !== 'missing' && $state->last_activity > 0 ? $active->exists() : null;
             $retention = $stored->evaluation['retention'] ?? null;
-            $issue = $this->health->observe($events, $definition, $state, $now, $updates, $batch, $page?->more ?? false, $hasActive, $retention);
+            $issue = $this->health->observe($events, $definition, $state, $now, $updates, $batch, $page?->more ?? false, $policy, $hasActive, $retention);
             // A clock rollback can put an open alert back inside the initial grace
             // period. Only a recent heartbeat can establish recovery.
             if ($kind === 'missing' && $issue === null

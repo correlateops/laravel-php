@@ -16,11 +16,14 @@ final readonly class InstallStorage
     public function __construct(private Application $app, private Filesystem $files) {}
 
     /** Run only package sources without loading host migrations or schema dumps. */
-    public function run(Migrator $migrator, ?string $connection, bool $preview = false): StoragePlan
+    public function run(Migrator $migrator, ?string $connection, bool $preview = false, bool $captureOnly = false): StoragePlan
     {
         $directory = PackageMigration::directory($this->app);
         $this->checkDirectories($directory);
         $migrations = PackageMigration::all($this->app);
+        if ($captureOnly) {
+            $migrations = array_intersect_key($migrations, ['correlateops-migrations' => true, 'correlateops-settings-migrations' => true]);
+        }
         foreach ($migrations as $migration) {
             $this->checkFile($migration);
         }

@@ -24,6 +24,7 @@ final readonly class PackageMigration
         'correlateops-detection-migrations' => ['2026_12_17_000001_create_correlateops_detection_failures_table.php', ['detection_scopes', 'detection_failures']],
         'correlateops-execution-migrations' => ['2026_12_17_000002_add_execution_id_to_correlateops_events_table.php', [], ['events' => 'execution_id']],
         'correlateops-retention-migrations' => ['2026_12_18_000000_create_correlateops_retention_scans_table.php', ['retention_scans']],
+        'correlateops-settings-migrations' => ['2026_12_22_000000_create_correlateops_settings_table.php', ['settings']],
     ];
 
     /**

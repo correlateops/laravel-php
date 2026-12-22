@@ -9,6 +9,8 @@ use CorrelateOps\LaravelPhp\Dashboard\DashboardAccess;
 use CorrelateOps\LaravelPhp\DeliveryQueue;
 use CorrelateOps\LaravelPhp\EventDelivery;
 use CorrelateOps\LaravelPhp\LocalEventStore;
+use CorrelateOps\LaravelPhp\MonitoringSettings;
+use CorrelateOps\LaravelPhp\SettingsProblem;
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Filesystem\LockTimeoutException;
 use Illuminate\Filesystem\LockableFile;
@@ -20,6 +22,7 @@ final class Install extends Command
     protected $signature = 'correlateops:install
         {--plan : Check storage and list pending changes without writing}
         {--upgrade : Apply storage changes only, skipping dashboard and scheduling setup}
+        {--capture-only : Install only the Events and Settings tables and import earlier settings}
         {--force : Apply package migrations without asking for confirmation}';
 
     protected $description = 'Install local monitoring tables and set up dashboard access';
@@ -27,7 +30,7 @@ final class Install extends Command
     public function handle(LocalEventStore $store, EventDelivery $delivery, InstallStorage $storage, InstallEnvironment $environment): int
     {
         $preview = $this->option('plan');
-        $upgrade = $this->option('upgrade');
+        $upgrade = $this->option('upgrade') || $this->option('capture-only');
         $interactive = $this->input->isInteractive();
         if (! $preview && $this->laravel->configurationIsCached() && ($interactive || ! $this->option('force'))) {
             $this->error('Run php artisan config:clear for interactive setup or use --force --no-interaction for storage only.');
@@ -79,7 +82,7 @@ final class Install extends Command
                     $this->line('A new service, environment or connection alias selects different settings and can hide history.');
                     $this->line('Before renaming APP_NAME, pin the current service with CORRELATEOPS_SERVICE. Drain pending work before moving.');
                 }
-                $plan = $storage->run($this->laravel['migrator'], $connection, $preview);
+                $plan = $storage->run($this->laravel['migrator'], $connection, $preview, $this->option('capture-only'));
                 foreach ($plan->warnings as $warning) {
                     $this->warn($warning);
                 }
@@ -92,6 +95,9 @@ final class Install extends Command
                     $this->error('Check the local events migration and database connection.');
 
                     return self::FAILURE;
+                }
+                if ($this->laravel->make(MonitoringSettings::class)->importLegacy()) {
+                    $this->info('Imported the current monitoring settings into the database. The legacy file was left intact.');
                 }
                 $count = count($plan->pending);
                 $this->info('Local storage ready. Applied '.$count.' '.($count === 1 ? 'migration.' : 'migrations.'));
@@ -110,7 +116,7 @@ final class Install extends Command
             $this->error('Another CorrelateOps installer is already running on this connection. Retry after it finishes.');
 
             return self::FAILURE;
-        } catch (InstallProblem $problem) {
+        } catch (InstallProblem|SettingsProblem $problem) {
             $this->error($problem->getMessage());
 
             return self::FAILURE;
@@ -137,7 +143,9 @@ final class Install extends Command
         foreach ($plan->pending as $migration) {
             $this->line('Apply '.basename($migration->source));
         }
-        $this->output->writeln($this->laravel->make(Diagnostics::class)->inspect($plan)->lines(withScope: false));
+        $this->line('Installation imports this scope’s previous private settings only if no database record exists.');
+        // The abbreviated plan omits optional features that may be enabled in the host.
+        $this->output->writeln($this->laravel->make(Diagnostics::class)->inspect($this->option('capture-only') ? null : $plan)->lines(withScope: false));
     }
 
     private function configureDashboard(bool $interactive): bool

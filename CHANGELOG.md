@@ -1,5 +1,10 @@
 # CorrelateOps for Laravel release notes
 
+## v0.1.1 — 2026-12-22
+
+- Dashboard preferences now live alongside events in the host database. [Upgrade with the old private settings available](INSTALL.md#keep-settings-across-releases) once for each service, environment and connection. The installer leaves existing files intact. After import, new releases can use a fresh storage directory.
+- Local capture requires the Settings table. [Partial installations](INSTALL.md#install-capture-only) can use `php artisan correlateops:install --capture-only` to install or upgrade just Events and Settings. Remote reporting is unchanged.
+
 ## v0.1.0 — 2026-12-19
 
 The first release of CorrelateOps for Laravel brings monitoring and incident management into your Laravel application. Local monitoring uses your own database and needs no external account or service.

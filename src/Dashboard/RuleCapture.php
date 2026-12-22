@@ -78,7 +78,7 @@ final readonly class RuleCapture
     {
         if ($settingsUnavailable || $config->get('correlateops.enabled') !== true) {
             $message = $settingsUnavailable
-                ? 'Capture is paused. Check Capture health and restore the private settings.'
+                ? 'Capture is paused. Check Capture health and restore the monitoring settings.'
                 : 'Reporting is off. Set CORRELATEOPS_ENABLED=true in Laravel to collect new events.';
 
             return array_fill_keys([...array_keys(self::collectors()), 'custom', 'missing'],

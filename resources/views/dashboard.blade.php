@@ -120,7 +120,7 @@
             <section class="panel empty" role="alert">
                 <h2>{{ $error }}</h2>
                 @if($section === 'settings')
-                    <p>Check local configuration and private storage permissions before retrying.</p>
+                    <p>Check the monitoring database and migration status before retrying.</p>
                 @else
                     <p>Check the local connection and migration, then run <code>php artisan correlateops:test</code>.</p>
                 @endif

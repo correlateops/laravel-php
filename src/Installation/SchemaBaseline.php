@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace CorrelateOps\LaravelPhp\Installation;
 
+use CorrelateOps\LaravelPhp\SettingsStore;
 use Illuminate\Database\Schema\Builder;
 
 /** @internal The integer-key development baseline. Only inspect metadata during setup. */
@@ -28,6 +29,7 @@ final readonly class SchemaBaseline
         'detection_failures' => 'event_id reason checked_at',
         'detection_scopes' => 'scope_key checked_at',
         'retention_scans' => 'scope_key days after_id through_id',
+        'settings' => 'scope_key revision payload',
     ];
 
     private const NULLABLE = [
@@ -180,6 +182,13 @@ final readonly class SchemaBaseline
             }
             if (! in_array($value, [$expected, "'{$expected}'", "N'{$expected}'"], true)) {
                 throw new InstallProblem("Expected {$table}.{$name} to default to {$expected}.");
+            }
+        }
+        if ($suffix === 'settings') {
+            foreach (['scope_key' => 64, 'revision' => 32, 'payload' => SettingsStore::MAX_BYTES] as $name => $length) {
+                if (! $this->text($columns[$name], $length)) {
+                    throw new InstallProblem("Expected {$table}.{$name} to hold at least {$length} characters of text.");
+                }
             }
         }
         if (in_array('service', $required, true)) {

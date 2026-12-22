@@ -43,7 +43,7 @@ If the event or alert is missing, [check the last completed step](INSTALL.md#ver
 ## Before production
 
 - Review [database support and separate connections](INSTALL.md#store-events-locally). Back up existing installations and [preview upgrades](INSTALL.md#upgrade-local-storage) before applying them.
-- Protect [dashboard access](INSTALL.md#enable-the-dashboard) and private settings. Rebuild any configuration and route caches. Restart long-running processes after changes.
+- Protect [dashboard access](INSTALL.md#enable-the-dashboard) and [back up dashboard settings](INSTALL.md#keep-settings-across-releases) with the application database or the monitoring connection you selected. Rebuild any configuration and route caches. Restart long-running processes after changes.
 - Run `php artisan correlateops:doctor --json` on the deployed configuration. Check any required failures and review optional actions.
 - [Run the scheduler](INSTALL.md#schedule-detection) for automatic detection and delivery. Review [alert rules](INSTALL.md#configure-monitor-rules) and [notification destinations](INSTALL.md#send-alert-notifications) before enabling real messages. If a rule stays quiet, [trace the stored events, filter results, windows and delivery attempts](INSTALL.md#investigate-a-missing-alert).
 - **The default seven-day retention policy requires pruning to run.** [Preview pruning](INSTALL.md#retention-and-failure-behavior) and enable it in Settings or schedule the command yourself.

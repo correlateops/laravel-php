@@ -37,7 +37,7 @@ return [
     'dashboard_enabled' => env('CORRELATEOPS_DASHBOARD_ENABLED', $driver === 'local'),
     'dashboard_path' => env('CORRELATEOPS_DASHBOARD_PATH', 'correlateops'),
     'connection' => env('CORRELATEOPS_CONNECTION'),
-    // Opt in from the host's PHP configuration after saving the first shared snapshot.
+    // Legacy key. After the first save, optionally require a database record for this scope.
     'require_settings_file' => false,
     'retention_days' => 7,
     'volume' => $volume,

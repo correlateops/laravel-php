@@ -186,7 +186,8 @@ final readonly class DashboardController
         $inspectQueue = isset($location['queue']);
         $invalidLookup = $section === 'events' && $request->query->has('event') && ! isset($filters['event']);
         $error = $this->store->configurationError();
-        [$capture, $revision] = $this->preferences->forCapture();
+        $snapshot = $this->preferences->inspect();
+        $capture = $snapshot->config;
         $enabled = $capture->get('correlateops.enabled') === true;
         $data = [];
         if ($error !== null) {
@@ -195,7 +196,7 @@ final readonly class DashboardController
         } else {
             try {
                 if ($section === 'settings') {
-                    $data['preferences'] = $this->preferences->read();
+                    $data['preferences'] = $snapshot->state();
                     $data['changes'] = $this->changes->read();
                     try {
                         $data['dependencies'] = RuleCapture::dependencies($this->store->events(), $service, $environment);
@@ -220,7 +221,7 @@ final readonly class DashboardController
                     if (! $this->store->available()) {
                         $error = 'Local storage is unavailable.';
                     } else {
-                        $data = $this->overview->diagnostics($inspectQueue);
+                        $data = $this->overview->diagnostics($inspectQueue, $snapshot);
                     }
                 } elseif (in_array($section, ['slow-requests', 'outgoing-http', 'jobs'], true)) {
                     $data = $this->collectors->report(
@@ -285,7 +286,7 @@ final readonly class DashboardController
         }
 
         if ($section === 'health') {
-            $data['diagnosis'] = $this->diagnostics->inspect(health: $data, inspectQueue: $inspectQueue);
+            $data['diagnosis'] = $this->diagnostics->inspect(health: $data, inspectQueue: $inspectQueue, snapshot: $snapshot);
         }
         $missing = match (true) {
             $signalId !== null => ! isset($data['signal']),
@@ -304,7 +305,7 @@ final readonly class DashboardController
         }
         $reviewTab = $reviewTab && ! empty($data['reviewsInstalled'])
             && in_array($data['incident']->status ?? null, ['resolved', 'closed'], true);
-        $data['settingsUnavailable'] = $revision === null;
+        $data['settingsUnavailable'] = $snapshot->revision() === null;
         $data['sections'] = DashboardRoutes::navigation(app('router'), $section === 'settings' || DashboardRouteCheck::settingsAvailable());
         if (isset($data['sections']['alert-rules']) && ($section === 'slow-queries' || isset($data['collector']))) {
             $data['ruleSelection'] = ReportRule::fromReport($section, $request->query(), $location, $data['rows'] ?? []);

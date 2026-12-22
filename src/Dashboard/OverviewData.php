@@ -14,6 +14,7 @@ use CorrelateOps\LaravelPhp\Notifications\WebhookDestination;
 use CorrelateOps\LaravelPhp\OperatorText;
 use CorrelateOps\LaravelPhp\QueueActivity;
 use CorrelateOps\LaravelPhp\ScheduleActivity;
+use CorrelateOps\LaravelPhp\SettingsSnapshot;
 use CorrelateOps\LaravelPhp\Signals\DetectionProgress;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Database\Query\Builder;
@@ -91,7 +92,7 @@ final readonly class OverviewData
     }
 
     /** @return array<string, mixed> */
-    public function diagnostics(bool $inspectQueue = false): array
+    public function diagnostics(bool $inspectQueue = false, ?SettingsSnapshot $snapshot = null): array
     {
         $service = $this->store->service();
         $environment = $this->config->get('app.env', 'production');
@@ -109,8 +110,9 @@ final readonly class OverviewData
             $latest = null;
             $invalidDate = true;
         }
-        $capture = $this->preferences->effective();
-        $policy = $this->preferences->retentionPolicy();
+        $snapshot ??= $this->preferences->inspect();
+        $capture = $snapshot->config;
+        $policy = $snapshot->retention();
         $retention = $policy['days'] ?? null;
         $pastRetention = $oldest && $retention && $oldest < gmdate('Y-m-d H:i:s', now('UTC')->getTimestamp() - $retention * 86400);
         $expiry = $retention ? ['eligible' => 0, 'protected' => 0, 'limited' => false] : null;

@@ -53,28 +53,35 @@ final readonly class MonitoringSettings
     /** Never bake dashboard values into Laravel's configuration cache. */
     public function effective(): Config
     {
-        return $this->forCapture()[0];
+        return $this->inspect()->config;
     }
 
     /** @return array{Config, ?string} Configuration and revision from the same read. */
     public function forCapture(): array
     {
+        $snapshot = $this->inspect();
+
+        return [$snapshot->config, $snapshot->revision()];
+    }
+
+    public function inspect(): SettingsSnapshot
+    {
         $config = $this->app['config'];
         if ($config->get('correlateops.driver') !== 'local') {
-            return [$config, null];
+            return new SettingsSnapshot($config);
         }
         try {
             $state = $this->read();
             if (! $state['saved']) {
-                return [$config, $state['revision']];
+                return new SettingsSnapshot($config, $state);
             }
             $copy = new Repository($config->all());
             foreach ($state['values'] as $key => $value) {
                 $copy->set('correlateops.'.$key, $value);
             }
 
-            return [$copy, $state['revision']];
-        } catch (Throwable) {
+            return new SettingsSnapshot($copy, $state);
+        } catch (Throwable $problem) {
             // Unknown choices must never enable a collector or switch a queued producer to sync.
             $copy = new Repository($config->all());
             $copy->set('correlateops.enabled', false);
@@ -85,33 +92,24 @@ final readonly class MonitoringSettings
                 $copy->set('correlateops.capture_'.$key, false);
             }
 
-            return [$copy, null];
+            return new SettingsSnapshot($copy, problem: $problem instanceof SettingsProblem ? $problem->getMessage() : null);
         }
     }
 
     /** Pruning and storage checks must never fall back to a shorter period on a read failure. */
     public function retentionPolicy(): ?array
     {
-        try {
-            $values = $this->read()['values'];
-            if ($values['retention_days'] !== null) {
-                return ['days' => $values['retention_days'], 'scheduled' => $values['schedule_pruning']];
-            }
-        } catch (Throwable) {
-            // An unreadable policy must never schedule a deletion.
-        }
-
-        return null;
-    }
-
-    public function writable(): bool
-    {
-        return $this->file()->writable();
+        return $this->inspect()->retention();
     }
 
     public function hasOtherScopes(): bool
     {
-        return $this->file()->hasOtherScopes();
+        try {
+            return $this->storage()->hasOtherScopes();
+        } catch (Throwable) {
+            // This advisory check must not interrupt the health page.
+            return false;
+        }
     }
 
     /** Activity cache contents are untrusted and may have been written by an older release. */
@@ -122,11 +120,51 @@ final readonly class MonitoringSettings
 
     public function read(): array
     {
-        $file = $this->file();
-        $saved = $file->read();
-        if ($saved['updated'] === null && $this->app['config']->get('correlateops.require_settings_file', false) !== false) {
-            throw new SettingsProblem('Required monitoring settings are missing. Check the shared mount and selected scope.');
+        $storage = $this->storage();
+
+        return $this->state($storage, $this->load($storage));
+    }
+
+    private function load(SettingsStore $storage): array
+    {
+        $saved = $storage->read();
+        if ($saved !== null) {
+            return $saved;
         }
+        if ($this->legacy($storage)->pending()) {
+            throw new SettingsProblem('Monitoring settings need to be imported. Run php artisan correlateops:install --upgrade with the original storage directory.');
+        }
+        if ($this->app['config']->get('correlateops.require_settings_file', false) !== false) {
+            throw new SettingsProblem('Required monitoring settings are missing. Check the database and selected scope.');
+        }
+
+        return ['overrides' => [], 'updated' => null];
+    }
+
+    /** Called by the installer after schema verification, never on a dashboard read. */
+    public function importLegacy(): bool
+    {
+        $storage = $this->storage();
+        $row = $storage->read();
+        if ($row !== null) {
+            $this->state($storage, $row);
+
+            return false;
+        }
+        $imported = $this->legacy($storage)->import(function (string $json) use ($storage): void {
+            $saved = $storage->decode($json);
+            $state = $this->state($storage, $saved);
+            $storage->save(null, $state['saved'] ? self::snapshot($state['values']) : [], $saved['revision'], $saved['updated']);
+        });
+        if (! $imported) {
+            $this->load($storage);
+        }
+
+        return $imported;
+    }
+
+    private function state(SettingsStore $storage, array $saved): array
+    {
         $defaults = $this->defaults();
         try {
             $overrides = $saved['overrides'];
@@ -138,15 +176,15 @@ final readonly class MonitoringSettings
             // Earlier complete snapshots predate one or both opt-ins.
             $values = $configured ? $this->validate($overrides + self::OPTIONAL_DETAILS, true) : $defaults;
         } catch (SettingsProblem) {
-            throw new SettingsProblem('Stored settings are invalid. Restore the private settings file.');
+            throw new SettingsProblem('Stored settings are invalid. Restore the saved settings from backup.');
         }
 
         $ordered = self::snapshot($values);
         ksort($ordered);
 
         return [
-            'version' => hash('sha256', $file->key.json_encode([$saved, $defaults], JSON_THROW_ON_ERROR)),
-            'revision' => substr(hash('sha256', $file->key.json_encode([$saved['revision'] ?? null, $ordered], JSON_THROW_ON_ERROR)), 0, 12),
+            'version' => hash('sha256', $storage->key.json_encode([$saved, $defaults], JSON_THROW_ON_ERROR)),
+            'revision' => substr(hash('sha256', $storage->key.json_encode([$saved['revision'] ?? null, $ordered], JSON_THROW_ON_ERROR)), 0, 12),
             'values' => $values, 'defaults' => $defaults, 'saved' => $configured,
             'overrides' => array_filter($values, static fn ($value, $key) => $defaults[$key] !== $value, ARRAY_FILTER_USE_BOTH),
             'updated' => $saved['updated'],
@@ -159,30 +197,29 @@ final readonly class MonitoringSettings
         if ($this->app['config']->get('correlateops.driver') !== 'local' || $this->store->configurationError() !== null) {
             throw new SettingsProblem('Check local storage configuration before saving settings.');
         }
-        $this->file()->update(function () use ($version, $input, $confirmed): array {
-            $state = $this->read();
-            $this->checkVersion($state, $version);
-            $values = $input === null ? $state['defaults'] : $this->validate($input, true);
-            if ($values['event_processing'] === 'queue' && $state['values']['event_processing'] !== 'queue') {
-                $queue = $this->app->make(LocalEventQueue::class);
-                $check = $this->app->make(EventDelivery::class)->withoutReporting($queue->check(...));
-                if ($check['error'] !== null) {
-                    throw new SettingsProblem($check['error'], 422, 'event_processing');
-                }
+        $storage = $this->storage();
+        $saved = $this->load($storage);
+        $state = $this->state($storage, $saved);
+        $this->checkVersion($state, $version);
+        $values = $input === null ? $state['defaults'] : $this->validate($input, true);
+        if ($values['event_processing'] === 'queue' && $state['values']['event_processing'] !== 'queue') {
+            $queue = $this->app->make(LocalEventQueue::class);
+            $check = $this->app->make(EventDelivery::class)->withoutReporting($queue->check(...));
+            if ($check['error'] !== null) {
+                throw new SettingsProblem($check['error'], 422, 'event_processing');
             }
-            $days = $values['retention_days'];
-            $scheduling = $values['schedule_pruning'] && ! $state['values']['schedule_pruning'];
-            if (! $confirmed && $scheduling) {
-                throw new SettingsProblem('Confirm automatic removal of expired events before scheduling pruning.', 422, 'schedule_pruning');
-            }
-            $currentDays = $state['values']['retention_days'];
-            if (! $confirmed && ($input === null || $currentDays === null || $days < $currentDays)) {
-                throw new SettingsProblem('Confirm the change before saving.', 422, $input === null ? 'reset' : 'retention_days');
-            }
-
-            // Persist even values equal to today's defaults. Only an explicit reset releases them.
-            return $input === null ? [] : self::snapshot($values);
-        });
+        }
+        $days = $values['retention_days'];
+        $scheduling = $values['schedule_pruning'] && ! $state['values']['schedule_pruning'];
+        if (! $confirmed && $scheduling) {
+            throw new SettingsProblem('Confirm automatic removal of expired events before scheduling pruning.', 422, 'schedule_pruning');
+        }
+        $currentDays = $state['values']['retention_days'];
+        if (! $confirmed && ($input === null || $currentDays === null || $days < $currentDays)) {
+            throw new SettingsProblem('Confirm the change before saving.', 422, $input === null ? 'reset' : 'retention_days');
+        }
+        // A save pins all choices, including those equal to today's defaults.
+        $storage->save($saved['revision'] ?? null, $input === null ? [] : self::snapshot($values));
     }
 
     /** Preserve older snapshot shapes and revisions while extra details are off. */
@@ -290,10 +327,17 @@ final readonly class MonitoringSettings
         return $values;
     }
 
-    private function file(): SettingsFile
+    private function storage(): SettingsStore
     {
-        $scope = $this->store->scope();
+        try {
+            return new SettingsStore($this->store, $this->app->make(EventDelivery::class));
+        } catch (Throwable) {
+            throw new SettingsProblem('Check the service, environment and monitoring connection.');
+        }
+    }
 
-        return new SettingsFile($this->app->storagePath('app/private/correlateops'), hash('sha256', json_encode($scope, JSON_THROW_ON_ERROR)));
+    private function legacy(SettingsStore $storage): SettingsFile
+    {
+        return new SettingsFile($this->app->storagePath('app/private/correlateops'), $storage->key);
     }
 }

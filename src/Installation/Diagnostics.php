@@ -16,6 +16,7 @@ use CorrelateOps\LaravelPhp\Notifications\WebhookDestination;
 use CorrelateOps\LaravelPhp\QueueActivity;
 use CorrelateOps\LaravelPhp\ScheduleActivity;
 use CorrelateOps\LaravelPhp\SettingsProblem;
+use CorrelateOps\LaravelPhp\SettingsSnapshot;
 use CorrelateOps\LaravelPhp\VolumeControl;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Foundation\Application;
@@ -33,12 +34,12 @@ final readonly class Diagnostics
     ) {}
 
     /** @param array<string,mixed>|null $health Reuse activity already read by Capture health. */
-    public function inspect(?StoragePlan $plan = null, ?array $health = null, bool $inspectQueue = false): DiagnosticReport
+    public function inspect(?StoragePlan $plan = null, ?array $health = null, bool $inspectQueue = false, ?SettingsSnapshot $snapshot = null): DiagnosticReport
     {
-        return $this->delivery->withoutReporting(function () use ($plan, $health, $inspectQueue): DiagnosticReport {
+        return $this->delivery->withoutReporting(function () use ($plan, $health, $inspectQueue, $snapshot): DiagnosticReport {
             $report = $this->scope();
             try {
-                $this->check($report, $plan, $health, $inspectQueue);
+                $this->check($report, $plan, $health, $inspectQueue, $snapshot ?? $this->settings->inspect());
             } catch (Throwable) {
                 $report->add('inspection', 'Inspection', 'unavailable', 'Could not finish the checks.', 'Check host configuration and storage permissions.');
             }
@@ -84,7 +85,7 @@ final readonly class Diagnostics
         return EventPayload::validIdentifier($value) && ! preg_match('/esc_[\w-]{36}\./i', $value) ? $value : null;
     }
 
-    private function check(DiagnosticReport $report, ?StoragePlan $plan, ?array $health, bool $inspectQueue): void
+    private function check(DiagnosticReport $report, ?StoragePlan $plan, ?array $health, bool $inspectQueue, SettingsSnapshot $snapshot): void
     {
         $config = $this->app['config'];
         if (! $report->driver) {
@@ -99,7 +100,7 @@ final readonly class Diagnostics
             || ! CustomEventClient::validAllowlist($config->get('correlateops.custom_fields', [])))) {
             $report->add('filters', 'Capture limits', 'unavailable', 'Invalid sampling, rate limits or custom fields.', 'Review capture configuration.');
         }
-        if ($enabled && ($error = MonitoringSettings::collectorError($this->settings->effective()))) {
+        if ($enabled && ($error = MonitoringSettings::collectorError($snapshot->config))) {
             $report->add('collectors', 'Collectors', 'unavailable', 'Invalid capture settings.', $error);
         }
         if ($report->driver === 'remote') {
@@ -135,24 +136,19 @@ final readonly class Diagnostics
         }
         $this->web->inspect($report);
         try {
-            $state = $this->settings->read();
+            $state = $snapshot->state();
             $values = $state['values'];
         } catch (Throwable $problem) {
             if ($enabled) {
                 $report->add('capture', 'Capture', 'unavailable', 'Capture paused for new processes.', 'Restart long-running processes after recovery.');
             }
-            $message = $problem instanceof SettingsProblem ? $problem->getMessage() : 'Private settings cannot be read.';
-            $report->add('settings', 'Settings', 'unavailable', $message, 'Pruning is paused. Check the shared storage, permissions and package version.');
+            $message = $problem instanceof SettingsProblem ? $problem->getMessage() : 'Monitoring settings cannot be read.';
+            $report->add('settings', 'Settings', 'unavailable', $message, 'Pruning is paused. Check the monitoring database and run php artisan correlateops:install --plan.');
             if ($inspectQueue) {
                 $this->queue($report, $health, false);
             }
 
             return;
-        }
-        try {
-            $writable = $this->settings->writable();
-        } catch (Throwable) {
-            $writable = false;
         }
         $source = $state['saved'] ? 'Dashboard settings' : 'Package defaults';
         $revision = $state['revision'];
@@ -165,8 +161,8 @@ final readonly class Diagnostics
             $report->add('capture', 'Capture', 'unavailable', 'Capture paused at startup.', 'Restart this process to reload the restored settings.');
         }
         $this->compare($report, 'process', $health === null ? 'CLI' : 'Web', $revision, $this->delivery->settingsRevision());
-        $report->add('settings_write', 'Settings changes', $writable ? 'ready' : 'unavailable',
-            $writable ? 'Directory permissions allow writes.' : 'Cannot confirm write access.', $writable ? '' : 'Check private directory and lock permissions for the web process.', false);
+        $report->add('settings_write', 'Settings changes', 'unknown',
+            'No test write performed.', 'Saving requires insert and update access to correlateops_settings.', false);
         if (! $values['retention_days']) {
             $report->add('retention', 'Retention', 'unavailable', 'Invalid retention period.', 'Choose 1–3,650 days in Settings.');
         }
@@ -190,7 +186,7 @@ final readonly class Diagnostics
         $same = $loaded === $current;
         $report->add($id.'_revision', $label.' settings', $same ? 'ready' : 'unavailable',
             $same ? "Loaded revision {$loaded}." : "Loaded a different revision ({$loaded}).",
-            $same ? '' : 'Check shared storage and cached configuration. Restart long-running processes.', false);
+            $same ? '' : 'Check the monitoring connection and cached configuration. Restart long-running processes.', false);
     }
 
     private function schema(DiagnosticReport $report, ?StoragePlan $plan): void
@@ -205,7 +201,7 @@ final readonly class Diagnostics
                         'Review php artisan correlateops:install --plan', false);
                 }
             }
-            $required = ['events'];
+            $required = ['events', 'settings'];
             if ($report->dashboard) {
                 $required[] = 'dashboard_admins';
             }

@@ -37,7 +37,7 @@
             @endforeach
         </dl>
         @if(!$retention && !$unknown)
-            <p class="notice">Check private storage and set retention to 1–3,650 days in Settings.</p>
+            <p class="notice">Check the monitoring database and set retention to 1–3,650 days in Settings.</p>
         @elseif($expiry)
             @if($expiry['limited'])
                 <p class="notice">Only part of the history was checked.
@@ -66,7 +66,7 @@
             @if(!$unknown && isset($sections['settings']))<a href="{{ $link('settings') }}">Edit settings</a>@endif
         </div>
         @if($unknown)
-            <p>Collector choices are unavailable. Restore the private settings file and restart long-running processes.</p>
+            <p>Collector choices are unavailable. Check the monitoring database and restart long-running processes after recovery.</p>
         @else
             @unless($enabled && !$paused)<p>Reporting is paused. The configured collectors below are inactive.</p>@endunless
             <dl>

@@ -86,7 +86,7 @@ Doctor checks effective configuration and storage without writing an event, send
 | `disabled` | This feature is off or unused in this mode. |
 | `unavailable` | A prerequisite is missing or a check failed. Follow the action shown. |
 
-The command exits with **1** when a required check is unavailable and **0** otherwise. Optional failures, including a read-only settings directory, are advisory. Review configured schedules and unknown write access separately. In queued mode start a worker and allow time for a heartbeat before checking readiness. For a database-backed session or cache, install the host tables separately. A remote host gets configuration checks only. The remote `correlateops:test` command can send a real request.
+The command exits with **1** when a required check is unavailable and **0** otherwise. Optional checks are advisory. The command performs no test writes. Review schedules and verify that the dashboard can insert and update rows in `correlateops_settings`. In queued mode start a worker and allow time for a heartbeat before checking readiness. For a database-backed session or cache, install the host tables separately. A remote host gets configuration checks only. The remote `correlateops:test` command can send a real request.
 
 **Capture health → Setup checks** shows the checks in the web process. Use the command on your deployment host to verify console schedule registration. The [storage preview](#upgrade-local-storage) includes setup guidance and keeps its storage-specific exit status. Missing tables before installation are expected.
 
@@ -178,11 +178,11 @@ The preview checks the current configuration, published files, migration records
 - **Missing performance index** is a warning. Review [index maintenance](#index-maintenance) separately. Applying migrations leaves existing indexes alone.
 - **Incompatible or unknown** returns a failure. Check metadata visibility for tables, views, columns, indexes and constraints using the same account and schema as the deployment. Compare the named file, table or constraint with the installed version. Keep any earlier published version and its edits backed up outside migration discovery directories. Reconcile differences explicitly. An interrupted migration can leave tables without a history record. Do not mark the migration as run to bypass the check.
 - **Foreign key enforcement disabled** blocks installation and upgrade because deletion and retention depend on these constraints. Check the monitoring connection settings, including `DB_FOREIGN_KEYS` for Laravel’s default SQLite configuration, and verify any existing relationships before enabling enforcement. The installer leaves connection settings unchanged.
-- **Events only** is a valid partial installation. The preview lists any remaining migrations, including optional [execution links](#request-and-job-correlation). Both installation and upgrade complete **all** local features. To keep a partial installation, apply only the [specific feature migrations](#install-the-events-table-only) you intend to use.
+- **Capture only** requires Events and Settings. A normal installation or upgrade completes all features, including [execution links](#request-and-job-correlation). To keep a partial installation, [install just the capture tables](#install-capture-only) and apply other feature migrations individually.
 
 **Before applying changes**
 
-1. Keep the previous application build, Composer lockfile, published migrations, configuration and private settings directory (`storage/app/private/correlateops`). Preserve the Laravel encryption key securely. Record the service, environment, database alias and prefix. Quiesce writes, workers and scheduled detection, pruning and delivery. Account for queued events and pending notifications.
+1. Keep the previous application build, Composer lockfile, published migrations, configuration and any previous private settings directory (`storage/app/private/correlateops`). Keep that directory accessible to the installer for the [one-time import](#keep-settings-across-releases). Preserve the Laravel encryption key securely. Record the service, environment, database alias and prefix. Quiesce writes, workers and scheduled detection, pruning and delivery. Account for queued events and pending notifications.
 2. Take a consistent backup of the selected database, including its migration history. Use the database engine's backup tool or SQLite's online backup facility. Include the host database when shared tables or related state could change. Restore to an isolated database, disable outbound delivery and verify sample event and incident links, row counts, disabled rules and pending work before proceeding.
 3. Clear stale configuration if needed. Run the preview again against the intended database. Apply from a single deployment process.
 
@@ -194,7 +194,7 @@ php artisan correlateops:install --plan
 php artisan correlateops:test
 ```
 
-The upgrade asks for confirmation, repeats the checks under the installer lock and runs only pending package migrations. It skips administrator and scheduling setup and leaves the environment file unchanged. Use `--upgrade --force --no-interaction` for an approved unattended deployment. An empty database receives the full schema. Use the normal guided setup for first-time onboarding.
+The upgrade asks for confirmation, repeats the checks under the installer lock and runs only pending package migrations. It imports [earlier dashboard preferences](#keep-settings-across-releases) for this scope, skips administrator and scheduling setup and leaves the environment file unchanged. Use `--upgrade --force --no-interaction` for an approved unattended deployment. An empty database receives the full schema. Use the normal guided setup for first-time onboarding.
 
 Confirm zero pending migrations, compare the recorded counts and public links, rebuild any configuration and route caches and restart long-lived processes. Reconcile pending work before re-enabling delivery.
 
@@ -202,11 +202,12 @@ Confirm zero pending migrations, compare the recorded counts and public links, r
 
 ### Local database schema
 
-The current development baseline uses auto-incrementing 64-bit primary keys on all 17 tables. SQLite uses `INTEGER PRIMARY KEY`. Checks cover numeric relationships, required columns and nullability, rule and notification defaults, public link types, uniqueness, foreign key targets and delete actions. The installer uses the configured table prefix. These checks run during setup and preview. They do not scan stored records or validate arbitrary host customizations.
+The current development baseline uses auto-incrementing 64-bit primary keys on all 18 tables. SQLite uses `INTEGER PRIMARY KEY`. Checks cover numeric relationships, required columns and nullability, rule and notification defaults, public link types, uniqueness, foreign key targets and delete actions. The installer uses the configured table prefix. These checks run during setup and preview. They do not scan stored records or validate arbitrary host customizations.
 
 | Installed feature | Required behavior |
 | --- | --- |
 | Events and dashboard access | Unique 32-character Event IDs for retries and links, unique dashboard administrator email |
+| Monitoring settings | One row per scope, a unique 64-character scope key, a 32-character revision and a validated document of up to 4,096 bytes |
 | Execution links | Nullable 34-character `correlateops_events.execution_id` and an index on execution ID, occurrence time and internal ID |
 | Retention progress | One saved position per scope. The next run rechecks every hold before removal |
 | Signals and evidence | Unique group keys, one evidence record per event, type and policy version, one original expiry per recorded monitor group, one detection lock per scope and at most one failure marker per event |
@@ -252,17 +253,16 @@ public function down(): void
 
 Omit unused table blocks, especially on partial installations. Roll back only indexes created by your migration. Run `php artisan correlateops:install --plan` again to verify coverage.
 
-### Install the Events table only
+### Install capture only
 
-For a storage-only installation, set `CORRELATEOPS_DASHBOARD_ENABLED=false` and refresh any route cache. Publish the migration and review it before running it. The following example is for the default database. For another connection, use the [separate database path and connection](#separate-monitoring-database). If you have an existing table named `correlateops_events`, resolve the name conflict before enabling capture.
+For a minimal local installation set `CORRELATEOPS_DASHBOARD_ENABLED=false`, refresh any cached configuration and routes, and use the following commands. The installer selects Laravel’s default connection unless you chose a [separate monitoring connection](#separate-monitoring-database).
 
 ```sh
-php artisan config:clear
-php artisan vendor:publish --tag=correlateops-migrations
-php artisan migrate --path=database/migrations/2026_12_15_000000_create_correlateops_events_table.php
+php artisan correlateops:install --capture-only --plan
+php artisan correlateops:install --capture-only
 ```
 
-Keep that migration on the selected database when deploying or rolling back. Rolling it back drops the events table and its history.
+This installs only Events and Settings and [imports earlier preferences](#keep-settings-across-releases). It leaves any other installed features intact. An existing Events-only host needs the Settings table before resuming capture. For manual publishing the tags are `correlateops-migrations` and `correlateops-settings-migrations`. Run the installer above after manual migration if you have previous settings to import. Rolling back either table deletes its contents.
 
 Refresh configuration and restart long-lived workers. If your application uses cached configuration, run `php artisan config:cache`. Verify storage with `php artisan correlateops:test`. In local mode this checks readability without sending or storing a test event.
 
@@ -286,7 +286,7 @@ Remove an override to restore its default. Refresh cached configuration and rout
 
 For scheduled email alerts also set `CORRELATEOPS_SCHEDULE_SIGNALS=true` and `CORRELATEOPS_ALERT_EMAIL`. Configure the Laravel mailer, select Email on an enabled rule and run Laravel’s scheduler. Keep a custom service or connection if you already use it to identify your events.
 
-Local capture ignores older `CORRELATEOPS_CAPTURE_*`, `CORRELATEOPS_SLOW_*_MS`, `CORRELATEOPS_LOG_LEVEL` and `CORRELATEOPS_RETENTION_DAYS` entries. Remote collectors still use their environment settings. This development change has no import step. On a clean install, choose your local collectors in Settings. A partial snapshot from an earlier development build is invalid. If an empty lock remains without its settings, first verify the mount and backups. With affected processes stopped, archive the affected file and its lock outside the active directory, then review and save a complete configuration before restarting workers or pruning.
+Local capture ignores older `CORRELATEOPS_CAPTURE_*`, `CORRELATEOPS_SLOW_*_MS`, `CORRELATEOPS_LOG_LEVEL` and `CORRELATEOPS_RETENTION_DAYS` entries. Remote collectors still use their environment settings. On a clean install, choose your local collectors in Settings. [Import existing dashboard settings](#keep-settings-across-releases) when upgrading from a file-based release.
 
 Sign in as a dashboard administrator and open **Settings**. For example, switch on **Slow queries**, set the minimum duration to 250 ms and choose **Save changes**. Start a new request and open **Slow queries**. The report includes executions at or above 250 ms. **Capture health** shows the effective threshold. To receive alerts, create and enable a [matching rule](#manage-local-alerts) and run the [scheduler](#schedule-detection).
 
@@ -298,30 +298,31 @@ Use the same page for exceptions, failed jobs, outgoing HTTP failures, slow inco
 
 ### Keep settings across releases
 
-Keep `storage/app/private/correlateops` private, persistent and backed up. Only trusted application processes should have access. Web, CLI, scheduler and workers need the same files and compatible permissions. Settings files use mode `0600`. Use the same operating system user where possible. Across machines use a shared filesystem with working file locks and atomic rename. Never serve this directory as a public asset.
+Dashboard preferences live in `correlateops_settings` alongside events. Laravel’s default database works without any extra configuration. If you set `CORRELATEOPS_CONNECTION`, that connection stores both settings and events. Back up the database, including this table. Keep a file-backed SQLite database on persistent storage. Web, CLI, scheduler and workers must use the same database, prefix, service, environment and connection alias. No shared settings directory is needed after import.
 
-**Before a deployment** run `php artisan correlateops:install --plan`. The service, environment and connection alias together choose the settings file. A new combination starts with defaults and may hide history. A warning about other saved scopes is a hint. No files are combined. To rename the Laravel app, set `CORRELATEOPS_SERVICE` to the exact previous **Service** value before changing `APP_NAME`. Keep the old environment and connection alias to retain those settings. Before intentionally moving, pause producers, drain pending work with the old configuration and keys, and check pending notifications. Keep the old scope and its backups available for historical investigations. Rebuild cached configuration when changing host configuration.
+**Upgrading from file storage**
 
-**After saving** compare the short revision in **Settings** with **Capture health → Setup checks** and `php artisan correlateops:doctor` on each machine. A web or CLI process loads capture choices at startup. The scheduler records its loaded revision when a package task finishes. In queued mode a dedicated worker records its revision with its heartbeat. These are recent samples from the shared cache. A missing sample or an older worker gives no comparison. A mismatch is advisory. Check mounts, permissions and cached configuration, restart long-running web, scheduler and queue processes, then check again. During a rolling upgrade, avoid editing settings until all writers understand the new format.
+1. Back up the old `storage/app/private/correlateops` directory, including its lock files. Stop old writers and leave the directory available to the installation process. Follow the [upgrade checks](#upgrade-local-storage).
+2. Run `php artisan correlateops:install --upgrade` once for each service, environment and connection alias. Use [capture-only setup](#install-capture-only) for partial installations. A normal Laravel migration creates the table but does not import files. The installer checks the current scope, imports a valid snapshot only if a database record is absent and leaves the original files unchanged.
+3. Check **Settings** and `php artisan correlateops:doctor` against the previous choices and revision before removing the old mount. If both the old file and its lock are missing during the first upgrade, the scope can look new. If you expected saved settings, restore the files and rerun the installer **before saving or resetting**. A reset leaves a record, so repeating the upgrade cannot bring an old policy back.
+4. Restart long-running processes. Retain the old files privately with the previous build for rollback. Older releases read only those files and cannot see later database edits.
 
-**If settings cannot be read**, new processes pause automatic and custom capture. Already accepted queue jobs can still drain to the same destination. The dashboard remains available. Pruning refuses to run, including `--all-scopes`. A capture-failure rule can report the outage. Old processes keep their startup choices until restarted. Check permissions, the mount and the package version. Restore a compatible backup for this scope, restart processes and check `correlateops:doctor`. Keep the lock with its snapshot. A missing file beside a lock from a previous save is treated as possible data loss.
+**Keeping the same scope**
 
-**For shared storage that can disappear**, save the initial settings before requiring the file. An empty mount with both the file and lock gone looks like a fresh install. To pause capture and pruning in that case, add the following entry to the host’s `config/correlateops.php` array on each machine and rebuild cached configuration. A new file needs only this content.
+A new service, environment or connection alias selects different settings. To rename an application, set `CORRELATEOPS_SERVICE` to the current **Service** before changing `APP_NAME`. To move databases, pause producers, drain pending work using the old configuration and keys, check pending notifications and transfer the settings table with the rest of the data. Refresh cached configuration when changing host configuration.
 
-```php
-<?php
+**After saving**, compare the short revision in **Settings** with **Capture health → Setup checks** and `php artisan correlateops:doctor`. The scheduler and dedicated queue worker report recent revisions through the shared cache. A sample covers one process. If revisions differ, check the database, scope and cached configuration, then restart long-running web, scheduler and queue processes.
 
-return ['require_settings_file' => true];
-```
+**If settings cannot be read**, new processes pause automatic and custom capture. Already accepted jobs can drain to the same destination. Pruning stops, including `--all-scopes`. Check database permissions, migrations, scope and package version. If a previous file is incomplete or its lock indicates a missing save, restore the original pair and retry the upgrade. For a damaged database record, restore a compatible database backup. Restart processes after recovery.
 
-This optional guard also catches a changed scope with no matching file. **Restore defaults** keeps a valid snapshot. A deployment that requires the file must restore it before editing. The package reads complete older snapshots without modifying them. A snapshot from before the queue option keeps synchronous writes. Only a deliberate save or reset writes the current format. An unknown format blocks both actions.
+**Optional safeguard** — After saving, set `'require_settings_file' => true` in the host’s `config/correlateops.php` and refresh any cached configuration to pause capture and pruning when this scope has no record. The original key name is retained for compatibility. It now checks the database row. **Restore defaults** leaves a valid row.
 
 ### Queue local event storage
 
 **Synchronous** is the default, including for previously saved settings. It needs no worker. **Queued** sends sanitized events to a dedicated Laravel queue. A worker writes them to the same local Events table. Use it when you want to move event inserts to a background process. Laravel still prepares, encrypts and enqueues each job in the caller.
 
 1. Use the application's existing default `database` or `redis` queue connection. A new Laravel app can use `QUEUE_CONNECTION=database` with its standard `jobs` table. If the table is missing, check for a pending jobs migration first. Run `php artisan make:queue-table` only if no migration exists. Review pending migrations before running `php artisan migrate`. For Redis, verify the client and connection. Updating Laravel's default connection affects all application jobs.
-2. Keep the same Laravel encryption key, service, environment, event database and private settings directory on producers and workers. Reserve the queue name `correlateops` exclusively for this installation. Keep the application's default queue name separate and remove any queue forwarding between them. The connection needs `retry_after` of at least 30 seconds. Use Redis `block_for` of null or 1–60 seconds. Refresh cached configuration if Laravel settings changed.
+2. Keep the same Laravel encryption key, service, environment, monitoring database and connection alias on producers and workers. Reserve the queue name `correlateops` exclusively for this installation. Keep the application's default queue name separate and remove any queue forwarding between them. The connection needs `retry_after` of at least 30 seconds. Use Redis `block_for` of null or 1–60 seconds. Refresh cached configuration if Laravel settings changed.
 3. In **Settings → Event storage**, set **Write events** to **Queued** and save. This checks encryption and queue readability. Worker activity and write access are verified separately. Local mode needs no CorrelateOps queue environment variables. Leave the remote-only `CORRELATEOPS_DELIVERY` setting at its default.
 4. Restart existing long-running application processes. In a separate terminal, start a dedicated worker. Use a process supervisor to keep it running in production.
 
@@ -365,7 +366,7 @@ use Illuminate\Support\Facades\Schedule;
 Schedule::command('correlateops:prune')->hourly();
 ```
 
-Pruning uses the retention saved under **Settings** for the current service, environment and connection. Schedule it separately for each scope. Saving changes never deletes data. If a saved settings file is unreadable or damaged, scoped pruning stops. A new scope uses seven days unless the host sets `retention_days` in PHP or [requires a settings file](#keep-settings-across-releases).
+Pruning uses the retention saved under **Settings** for the current service, environment and connection. Schedule it separately for each scope. Saving changes never deletes data. If a saved database record is unreadable or damaged, pruning stops. A new scope uses seven days unless the host sets `retention_days` in PHP or [requires saved settings](#keep-settings-across-releases).
 
 **Shared databases** — Earlier releases pruned every service on the connection. For that behavior, explicitly run `php artisan correlateops:prune --all-scopes`. It first requires a readable current policy, then applies the Laravel default everywhere, ignoring individual dashboard periods. Only use this option when all scopes should expire together.
 
@@ -386,7 +387,7 @@ Pruning permanently deletes up to 5,000 eligible events in transactions of at mo
 
 A storage rule checks up to 500 expired events per evaluation, excluding health events. It remembers its own position. Finding one eligible event proves a backlog. A partial check, including the last part of a resumed search, cannot prove recovery. An open alert can remain open while more than 500 events are protected. A complete check with no eligible events permits automatic recovery if enabled. Two consecutive hourly prunes at the removal limit trigger a separate warning while eligible work remains. This indicator uses the shared cache and expires after 65 minutes without another result.
 
-New full installations include scan storage. For an existing installation, [upgrade local storage](#upgrade-local-storage) before relying on pruning to get past large protected groups. Without the new table a run can recheck the same held prefix. An Events-only installation needs no additional table for pruning.
+New full installations include scan storage. For an existing installation, [upgrade local storage](#upgrade-local-storage) before relying on pruning to get past large protected groups. Without the new table a run can recheck the same held prefix. A [capture-only installation](#install-capture-only) needs no scan table for pruning.
 
 For a **partial installation** that includes Signals, apply this addition to the monitoring database. On a [separate connection](#separate-monitoring-database), use its migration path and database flag.
 
@@ -397,7 +398,7 @@ php artisan migrate --path=database/migrations/2026_12_18_000000_create_correlat
 
 Hourly runs can remove at most 120,000 events per day. Storing two events per second adds 172,800 per day. Preview with `php artisan correlateops:prune --dry-run`, run `php artisan correlateops:prune` once and preview again. Repeat in separate runs while monitoring database load. For sustained higher volume, increase the frequency of one host schedule or reduce capture with [sampling and limits](docs/reporting.md#sampling-and-per-minute-limits). Avoid overlapping runs.
 
-Synchronous local capture performs one insert per event or batch. Slow query capture on MySQL, MariaDB and SQL Server uses a separate writer so the monitoring insert preserves the application’s last insert ID. A busy host transaction, missing table or storage failure can drop the report. It never falls back to HTTP. File-backed SQLite uses a separate handle with a 50 ms busy timeout. This limits lock waiting, not total I/O latency. Synchronous capture has no automatic retries. Replaying a prepared occurrence keeps its ID, while calling the reporting API again creates a new occurrence. Use [sampling and limits](docs/reporting.md#sampling-and-per-minute-limits) to control high volume.
+Local collectors read the scoped settings once at boot from the database writer. Synchronous local capture performs one insert per event or batch. Slow query capture on MySQL, MariaDB and SQL Server uses a separate writer so the monitoring insert preserves the application’s last insert ID. A busy host transaction, missing table or storage failure can drop the report. It never falls back to HTTP. File-backed SQLite uses a separate handle with a 50 ms busy timeout. This limits lock waiting, not total I/O latency. Synchronous capture has no automatic retries. Replaying a prepared occurrence keeps its ID, while calling the reporting API again creates a new occurrence. Use [sampling and limits](docs/reporting.md#sampling-and-per-minute-limits) to control high volume.
 
 ### Switching from remote reporting
 
@@ -411,7 +412,7 @@ The dashboard has its own admin accounts and a dedicated Laravel session guard n
 
 The dashboard uses `/correlateops` by default. If the host already uses this path, set `CORRELATEOPS_DASHBOARD_PATH=internal/ops` or choose another unused path. Remove any `CORRELATEOPS_DASHBOARD_ENABLED=false` override when adding the dashboard to a storage-only installation.
 
-For manual setup after installing the Events table, run these commands from the Laravel application. Skip them if you used the guided installer. For a separate database, [change both the connection and the migration path](#separate-monitoring-database).
+For manual setup after installing the Events and Settings tables, run these commands from the Laravel application. Skip them if you used the guided installer. For a separate database, [change both the connection and the migration path](#separate-monitoring-database).
 
 ```sh
 php artisan config:clear

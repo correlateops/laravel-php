@@ -13,10 +13,10 @@ Both local switches default to true when omitted. Preserve the explicit false va
 
 ## Remove integration files
 
-- Back up the application build, database and migration ledger, private settings and encryption keys. Rehearse a restore in isolation. Record unresolved incidents, pending messages and retained evidence according to the host's data policy.
+- Back up the application build, database including `correlateops_settings`, migration ledger, any legacy settings files and encryption keys. Rehearse a restore in isolation. Record unresolved incidents, pending messages and retained evidence according to the host's data policy.
 - Remove calls to package APIs, command scheduling, worker definitions and host code importing the package. Review published migrations and schema dumps. Preserve migration history and keep required migrations available for new deployments. Removing a migration file can leave production and fresh installations with different schemas.
 - In a reviewed application change, clear stale caches and run `composer remove correlateops/laravel-php`. If you added a Composer repository specifically for this package, remove that entry. Remove host configuration overrides and credentials after their last consumer is gone. Rebuild the application's caches and reload processes. Verify normal requests, jobs, login and scheduling.
-- Keep stored data private as long as it exists. Composer removal leaves database contents, private settings, historical cache entries, failed jobs and backups under host control. Let shared cache entries expire or remove only keys verified to belong to this installation.
+- Keep stored data private as long as it exists. Composer removal leaves database contents, previous private files, historical cache entries, failed jobs and backups under host control. Let shared cache entries expire or remove only keys verified to belong to this installation.
 
 ## Optional data removal
 
