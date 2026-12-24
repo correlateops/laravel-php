@@ -1,5 +1,19 @@
 # CorrelateOps for Laravel release notes
 
+## v0.1.2 — 2026-12-24
+
+### Documentation
+
+- Improved the README with clearer installation and onboarding instructions.
+- Added a dashboard screenshot using sample monitoring data.
+- Added a practical walkthrough for investigating slow HTTP requests and database queries.
+- Added PHP, Laravel compatibility and Packagist version badges.
+- Added a link to CorrelateOps for Laravel Go.
+
+### Upgrade notes
+
+No database migrations, configuration changes or application code changes are required.
+
 ## v0.1.1 — 2026-12-22
 
 - Dashboard preferences now live alongside events in the host database. [Upgrade with the old private settings available](INSTALL.md#keep-settings-across-releases) once for each service, environment and connection. The installer leaves existing files intact. After import, new releases can use a fresh storage directory.

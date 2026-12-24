@@ -1,12 +1,18 @@
 # CorrelateOps for Laravel
 
-Monitor exceptions, slow requests, queries, jobs and outgoing HTTP in your own Laravel application. Investigate events, configure alerts and manage incidents in the embedded dashboard. Local monitoring needs no external account or CorrelateOps server.
+[![Latest release on Packagist](https://img.shields.io/packagist/v/correlateops/laravel-php?label=Packagist&color=087E76)](https://packagist.org/packages/correlateops/laravel-php)
+![PHP 8.2 or newer](https://img.shields.io/badge/PHP-8.2%2B-48558C)
+![Laravel 12 and 13](https://img.shields.io/badge/Laravel-12%20%7C%2013-BB3732)
 
-Supports Laravel 12 on PHP 8.2+ and Laravel 13 on PHP 8.3+.
+**Self-hosted monitoring and incident management for Laravel.** Follow a slow checkout from the HTTP request to its database queries, group recurring exceptions and track the fix in one dashboard. CorrelateOps runs inside your application and stores events in your database.
+
+[Install](#installation) · [Try your first alert](#verify-your-first-alert) · [Explore the dashboard](INSTALL.md#reading-the-dashboard) · [Laravel Go package](https://github.com/correlateops/laravel-go)
+
+![Demo overview showing two active incidents, recent payment and stock errors, and a 24-hour chart of 669 events.](docs/images/overview.png)
 
 ## Installation
 
-Start with a working Laravel app with an application key, persistent sessions and cache, and a writable database. To install from Packagist, run these commands from the application directory.
+Use Laravel 12 with PHP 8.2+ or Laravel 13 with PHP 8.3+. Start with an application key, persistent sessions and cache, and a writable [database](INSTALL.md#store-events-locally). Run these commands from the Laravel application directory.
 
 ```sh
 composer require correlateops/laravel-php
@@ -14,19 +20,24 @@ php artisan correlateops:install
 php artisan correlateops:doctor
 ```
 
-Confirm the package migrations and create a dashboard administrator. This account is independent of your application users. Scheduled detection and notification delivery are optional. **No CorrelateOps environment variables are required for local monitoring.**
+Confirm the migrations and create a dashboard administrator. This account is independent of your application users. **Local monitoring needs no CorrelateOps account, server or environment variables.**
 
 Sign in at `/correlateops` or the displayed path. Check the service (from `APP_NAME`) and environment in **Overview**. Capture starts with reportable exceptions and failed jobs. Open **Settings** to choose other collectors, thresholds and retention. Use **Capture health** to revisit setup or investigate a failed check.
+
+## Investigate a slow checkout
+
+1. **Find the route.** Enable **Slow requests** and **Slow queries** in Settings. Use [Slow HTTP requests](INSTALL.md#investigate-slow-http-requests) to compare response times by method and route.
+2. **Follow one request.** Open a captured request’s Event ID and choose [Request timeline](INSTALL.md#request-and-job-correlation). Compare its queries, outgoing calls and other captured events. Use **Job attempt timeline** for work in a queue.
+3. **Catch a repeat.** [Create a rule from the report](INSTALL.md#create-a-rule-from-a-report). Set a threshold and time window. Start with a dashboard alert, then add [email, webhooks or chat](INSTALL.md#send-alert-notifications) if needed.
+4. **Coordinate the response.** [Declare an incident](INSTALL.md#manage-local-incidents), assign an owner and review the evidence before closing it.
+
+To find recurring database work, enable **Record query sources** under **Slow queries**. [Frequent sources](INSTALL.md#investigate-slow-queries) compares executions by application filename and line. Capture omits SQL, bindings and directories.
 
 ## Confirm your first event
 
 In development, run `php artisan correlateops:test --event`. This creates a real `correlateops.test` event and can match alert rules. Open the printed dashboard link to inspect that exact Event ID. If you enabled [queued storage](INSTALL.md#queue-local-event-storage), wait for the dedicated worker to store it. For a read-only check, use [the doctor command](INSTALL.md#check-setup).
 
 Open **Events** and select an exception or failed job’s **Event ID** to see its stack trace. For future Artisan command names and file locations, enable [Record failure details](INSTALL.md#investigate-a-failure) in Settings.
-
-To investigate a slow request, enable **Slow requests** and **Slow queries** in Settings. Open a captured request’s Event ID and choose **Request timeline** to see its queries and other captured events. **Job attempt timeline** works the same way for one attempt. The [timeline guide](INSTALL.md#request-and-job-correlation) explains which events can be linked.
-
-To find recurring database work, optionally select **Record query sources** under **Slow queries**. Then use [Frequent sources](INSTALL.md#investigate-slow-queries) to compare executions by application filename and line. Capture omits SQL, bindings and directories.
 
 ## Verify your first alert
 
